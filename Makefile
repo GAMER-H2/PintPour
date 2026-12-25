@@ -1,6 +1,12 @@
 app:
 	./build.sh
 
+# build/PintPour-macos.zip, for Apple silicon and Intel.
+release:
+	ARCHS="arm64 x86_64" ./build.sh
+	rm -f build/PintPour-macos.zip
+	ditto -c -k --norsrc --noextattr --keepParent build/PintPour.app build/PintPour-macos.zip
+
 test:
 	./build.sh test
 
@@ -15,4 +21,4 @@ uninstall:
 	-pkill -x PintPour
 	rm -rf /Applications/PintPour.app
 
-.PHONY: app test install uninstall
+.PHONY: app release test install uninstall

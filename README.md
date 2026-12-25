@@ -17,7 +17,22 @@ You need:
 
 - **[pint](https://github.com/GAMER-H2/pint), installed first.** PintPour does nothing without it.
 - macOS 14 or newer (only tested on macOS 27, Apple silicon)
-- Xcode Command Line Tools (`xcode-select --install`)
+
+**Ready to run** (Apple silicon and Intel; Intel is untested):
+
+```
+curl -fL https://github.com/GAMER-H2/PintPour/releases/latest/download/PintPour-macos.zip -o /tmp/PintPour.zip
+ditto -xk /tmp/PintPour.zip /Applications
+open /Applications/PintPour.app
+```
+
+You can also download the zip from
+[Releases](https://github.com/GAMER-H2/PintPour/releases) and move the app to
+`/Applications`. The app is not notarised by Apple, so macOS blocks a copy downloaded
+with a browser. Try to open it once, then choose Open Anyway in System Settings >
+Privacy & Security.
+
+**From source**, with the Xcode Command Line Tools (`xcode-select --install`):
 
 ```
 git clone https://github.com/GAMER-H2/PintPour.git
@@ -25,8 +40,8 @@ cd PintPour
 make install
 ```
 
-This builds the app, puts it in `/Applications` and starts it. It also starts at
-login, which you can turn off under Options. `make uninstall` removes it.
+PintPour starts at login, which you can turn off under Options. To uninstall, quit it
+and delete it from `/Applications`. Quit it before replacing it with a newer version too.
 
 ## Use
 
@@ -64,3 +79,7 @@ Terminal or Ghostty was not running beforehand, empty windows it reopens are clo
 
 Inspired by [TopOff](https://github.com/ihazgithub/TopOff). The password hand-off is
 based on its code, used under the MIT licence in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Licence
+
+[MIT](LICENSE)
