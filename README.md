@@ -18,6 +18,13 @@ You need:
 - **[pint](https://github.com/GAMER-H2/pint), installed first.** PintPour does nothing without it.
 - macOS 14 or newer (only tested on macOS 27, Apple silicon)
 
+**With Homebrew**, which installs pint too:
+
+```
+brew install gamer-h2/tap/pint gamer-h2/tap/pintpour
+pintpour
+```
+
 **Ready to run** (Apple silicon and Intel; Intel is untested):
 
 ```
@@ -41,7 +48,8 @@ make install
 ```
 
 PintPour starts at login, which you can turn off under Options. To uninstall, quit it
-and delete it from `/Applications`. Quit it before replacing it with a newer version too.
+and delete it from `/Applications`. With Homebrew, also turn off Start at Login first, then
+run `brew uninstall pintpour`. Quit it before replacing it with a newer version too.
 
 ## Use
 
