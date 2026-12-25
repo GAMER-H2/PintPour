@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 import UniformTypeIdentifiers
 
 enum Settings {
@@ -20,17 +19,31 @@ enum Settings {
     static func bool(_ key: String) -> Bool { store.bool(forKey: key) }
     static func toggle(_ key: String) { store.set(!store.bool(forKey: key), forKey: key) }
 
-    static var startsAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+    static var startsAtLogin: Bool { Installed.startsAtLogin }
     static func setStartsAtLogin(_ on: Bool) throws {
-        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        try Installed.setStartsAtLogin(on)
+        store.set(on, forKey: "startAtLogin")
     }
 
-    /// The first launch turns on starting at login, once. Copies run from
-    /// anywhere but Applications are left out.
+    /// The first launch turns on starting at login. Moving to another way of
+    /// installing keeps the choice. Copies run from elsewhere are left out.
     static func firstLaunch() {
-        guard !store.bool(forKey: "launchedBefore"), Bundle.main.bundlePath.hasPrefix("/Applications/") else { return }
+        guard Installed.isSettled else { return }
+        let here = Installed.lasting(Installed.path), before = store.string(forKey: "launchedFrom")
+        guard before != here else { return }
+        store.set(here, forKey: "launchedFrom")
+        if before == nil, store.bool(forKey: "launchedBefore"), here == "/Applications/PintPour.app" { // 0.1.0, still in place
+            store.set(startsAtLogin, forKey: "startAtLogin")
+            return
+        }
         store.set(true, forKey: "launchedBefore")
-        try? setStartsAtLogin(true)
+        try? setStartsAtLogin(store.object(forKey: "startAtLogin") as? Bool ?? true)
+    }
+
+    /// What the last update did, kept over a restart into a new version.
+    static var updateBeforeRestart: [String]? {
+        get { store.stringArray(forKey: "updateBeforeRestart") }
+        set { store.set(newValue, forKey: "updateBeforeRestart") }
     }
 }
 

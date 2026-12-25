@@ -41,6 +41,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     func applicationDidFinishLaunching(_ note: Notification) {
         Settings.register()
         Settings.firstLaunch()
+        lastUpdate = Settings.updateBeforeRestart
+        Settings.updateBeforeRestart = nil
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.autosaveName = "PintPour"
         menu.delegate = self
@@ -60,7 +62,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
         network.start(queue: DispatchQueue(label: "pintpour.network"))
 
         // A short tick against the clock keeps time across sleep.
-        let tick = Timer(timeInterval: 60, repeats: true) { [weak self] _ in self?.checkIfDue() }
+        let tick = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            self?.restartIfReplaced()
+            self?.checkIfDue()
+        }
         tick.tolerance = 20
         RunLoop.main.add(tick, forMode: .common)
 
@@ -116,7 +121,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
             }
             self.refreshIcon()
             self.rebuildIfOpen()
+            self.restartIfReplaced()
         }
+    }
+
+    /// Moves to the new version after PintPour itself was upgraded, unless
+    /// something is going on or waiting to be read.
+    private func restartIfReplaced() {
+        guard upgrade == nil, !checking, !menuIsOpen, failure == nil, terminalNote == nil, Installed.isReplaced() else { return }
+        Settings.updateBeforeRestart = lastUpdate
+        Installed.restart()
     }
 
     // MARK: Updating

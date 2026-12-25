@@ -41,6 +41,7 @@ enum Tests {
         menus()
         script()
         finding()
+        try! installed()
         backgroundUpdate()
         print(failed == 0 ? "all passed" : "\(failed) failed")
         exit(failed == 0 ? 0 : 1)
@@ -131,6 +132,44 @@ enum Tests {
         app.rebuild()
         expect(dump(app.menu).contains("How to Install pint…")
             && app.menu.items.first { $0.title == "Update in Background" }?.isEnabled == false, "menu explains when pint is missing")
+    }
+
+    static func installed() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("pintpour-installed-\(getpid())")
+        defer { try? fm.removeItem(at: root) }
+        func put(_ path: String, _ version: String) throws -> String {
+            let app = root.appendingPathComponent(path + "/PintPour.app")
+            try fm.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version, "CFBundleVersion": "1"], format: .xml, options: 0)
+                .write(to: app.appendingPathComponent("Contents/Info.plist"))
+            return app.path
+        }
+        let plain = try put("Applications", "1.0")
+        expect(!Installed.isReplaced(plain, running: "1.0 1"), "the same version is not a replacement")
+        expect(Installed.isReplaced(plain, running: "0.9 1"), "a new version in the same place is noticed")
+        expect(!Installed.isReplaced(root.path + "/gone/PintPour.app", running: "1.0 1"), "an uninstalled app is not a replacement")
+
+        let old = try put("Cellar/pintpour/1.0", "1.0")
+        let link = root.appendingPathComponent("opt/pintpour")
+        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Cellar/pintpour/1.0"))
+        expect(Installed.lasting(old) == link.path + "/PintPour.app" && Installed.lasting(plain) == plain, "finds Homebrew's lasting path")
+        expect(!Installed.isReplaced(old, running: "1.0 1"), "Homebrew: current version stays")
+        _ = try put("Cellar/pintpour/1.0_1", "1.0")
+        try fm.removeItem(at: link)
+        try fm.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Cellar/pintpour/1.0_1"))
+        try fm.removeItem(at: root.appendingPathComponent("Cellar/pintpour/1.0"))
+        expect(Installed.isReplaced(old, running: "1.0 1"), "Homebrew: a rebuilt package is noticed after the old folder is gone")
+
+        Installed.agents = root.appendingPathComponent("agents")
+        let agent = Installed.agents.appendingPathComponent("local.pintpour.login.plist")
+        try Installed.setAgent("/some/PintPour.app")
+        let (p, out) = shell("/usr/bin/plutil -lint \"$A\"", env: ["A": agent.path])
+        try p.run()
+        expect(finish(p, out).contains("OK"), "login agent is valid")
+        try Installed.setAgent(nil)
+        expect(!fm.fileExists(atPath: agent.path), "login agent can be removed")
     }
 
     static func script() {
