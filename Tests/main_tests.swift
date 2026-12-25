@@ -150,26 +150,15 @@ enum Tests {
         expect(Installed.isReplaced(plain, running: "0.9 1"), "a new version in the same place is noticed")
         expect(!Installed.isReplaced(root.path + "/gone/PintPour.app", running: "1.0 1"), "an uninstalled app is not a replacement")
 
-        let old = try put("Cellar/pintpour/1.0", "1.0")
-        let link = root.appendingPathComponent("opt/pintpour")
-        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fm.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Cellar/pintpour/1.0"))
-        expect(Installed.lasting(old) == link.path + "/PintPour.app" && Installed.lasting(plain) == plain, "finds Homebrew's lasting path")
-        expect(!Installed.isReplaced(old, running: "1.0 1"), "Homebrew: current version stays")
-        _ = try put("Cellar/pintpour/1.0_1", "1.0")
-        try fm.removeItem(at: link)
-        try fm.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Cellar/pintpour/1.0_1"))
-        try fm.removeItem(at: root.appendingPathComponent("Cellar/pintpour/1.0"))
-        expect(Installed.isReplaced(old, running: "1.0 1"), "Homebrew: a rebuilt package is noticed after the old folder is gone")
-
-        Installed.agents = root.appendingPathComponent("agents")
-        let agent = Installed.agents.appendingPathComponent("local.pintpour.login.plist")
-        try Installed.setAgent("/some/PintPour.app")
-        let (p, out) = shell("/usr/bin/plutil -lint \"$A\"", env: ["A": agent.path])
-        try p.run()
-        expect(finish(p, out).contains("OK"), "login agent is valid")
-        try Installed.setAgent(nil)
-        expect(!fm.fileExists(atPath: agent.path), "login agent can be removed")
+        func put(_ path: String, build: String) throws -> String {
+            let app = try put(path, "1.0")
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": "1.0", "CFBundleVersion": build], format: .xml, options: 0)
+                .write(to: URL(fileURLWithPath: app + "/Contents/Info.plist"))
+            return app
+        }
+        let old = try put("old", build: "9"), new = try put("new", build: "10")
+        expect(Installed.newer(than: old, in: [root.path + "/none", new]) == new, "Homebrew's newer copy is found")
+        expect(Installed.newer(than: new, in: [old]) == nil && Installed.newer(than: old, in: [old]) == nil, "an older copy never replaces a newer one")
     }
 
     static func script() {

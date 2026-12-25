@@ -29,7 +29,7 @@ enum Settings {
     /// installing keeps the choice. Copies run from elsewhere are left out.
     static func firstLaunch() {
         guard Installed.isSettled else { return }
-        let here = Installed.lasting(Installed.path), before = store.string(forKey: "launchedFrom")
+        let here = Installed.path, before = store.string(forKey: "launchedFrom")
         guard before != here else { return }
         store.set(here, forKey: "launchedFrom")
         if before == nil, store.bool(forKey: "launchedBefore"), here == "/Applications/PintPour.app" { // 0.1.0, still in place
@@ -38,6 +38,14 @@ enum Settings {
         }
         store.set(true, forKey: "launchedBefore")
         try? setStartsAtLogin(store.object(forKey: "startAtLogin") as? Bool ?? true)
+    }
+
+    /// Each new copy is tried once, or a folder that cannot be written to
+    /// would make the app restart for ever.
+    static func isFirstTry(copying app: String?) -> Bool {
+        let real = app.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+        defer { store.set(real, forKey: "lastCopied") }
+        return store.string(forKey: "lastCopied") != real
     }
 
     /// What the last update did, kept over a restart into a new version.

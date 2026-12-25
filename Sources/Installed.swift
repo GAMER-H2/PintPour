@@ -6,73 +6,62 @@ import ServiceManagement
 enum Installed {
     static let path = Bundle.main.bundlePath
     private static let running = Bundle.main.infoDictionary.flatMap(version) // read at launch
-    static var agents = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents")
 
-    /// Homebrew gives each version its own folder and keeps a link to the
-    /// current one. Anywhere else the path is already lasting.
-    static func lasting(_ path: String) -> String {
-        path.replacingOccurrences(of: #"/Cellar/pintpour/[^/]+/"#, with: "/opt/pintpour/", options: .regularExpression)
+    static var isSettled: Bool { path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/") }
+
+    /// Where Homebrew keeps the version it installed. It cannot write to
+    /// Applications, so the `pintpour` command copies the app there.
+    static let homebrew = ["/opt/homebrew", "/usr/local"].map { $0 + "/opt/pintpour/PintPour.app" }
+
+    private static func info(_ app: String) -> [String: Any]? {
+        FileManager.default.contents(atPath: app + "/Contents/Info.plist")
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
     }
-
-    static var fromHomebrew: Bool { lasting(path) != path }
-    static var isSettled: Bool { fromHomebrew || path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/") }
 
     private static func version(_ info: [String: Any]) -> String? {
         guard let short = info["CFBundleShortVersionString"] as? String, let build = info["CFBundleVersion"] as? String else { return nil }
         return short + " " + build
     }
 
-    /// True if a different copy is now where `path` was. A missing one is not.
+    private static func build(_ info: [String: Any]?) -> Int { (info?["CFBundleVersion"] as? String).flatMap(Int.init) ?? 0 }
+
+    /// True if another version is now at `path`. A missing app is not one.
     static func isReplaced(_ path: String = path, running: String? = running) -> Bool {
-        let now = lasting(path)
-        guard let data = FileManager.default.contents(atPath: now + "/Contents/Info.plist"),
-              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let version = version(info) else { return false }
-        func real(_ p: String) -> String { URL(fileURLWithPath: p).resolvingSymlinksInPath().path }
-        return version != running || (now != path && real(now) != real(path))
+        guard let version = info(path).flatMap(version) else { return false }
+        return version != running
     }
 
-    /// Opens the new copy once this one has quit.
-    static func restart() {
+    /// Homebrew's copy, if it is newer than the one at `path`.
+    static func newer(than path: String = path, in places: [String] = homebrew) -> String? {
+        guard !places.contains(path), let here = info(path) else { return nil }
+        return places.first { build(info($0)) > build(here) }
+    }
+
+    /// Opens the app at `path` once process `pid` has quit, first replacing it
+    /// with `source` if given. The old copy stays if that goes wrong.
+    static func swap(_ path: String = path, with source: String?, after pid: pid_t = getpid()) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        // the new copy may still be on its way into place, so try more than once
-        p.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; for n in 1 2 3 4 5; do /usr/bin/open -g \"$2\" && exit; sleep 2; done",
-                       "sh", String(getpid()), lasting(path)]
+        p.arguments = ["-c", """
+            while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+            if [ -n "$3" ]; then
+              rm -rf "$2.new" "$2.old"
+              if /usr/bin/ditto "$3" "$2.new" && mv "$2" "$2.old"; then
+                mv "$2.new" "$2" || mv "$2.old" "$2"
+              fi
+              rm -rf "$2.new" "$2.old"
+            fi
+            # another installer may still be putting it in place
+            for n in 1 2 3 4 5; do /usr/bin/open -g "$2" && exit; sleep 2; done
+            """, "sh", String(pid), path, source ?? ""]
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return }
-        NSApp.terminate(nil)
+        try p.run()
     }
 
-    // MARK: Starting at login
-
-    private static var agent: URL { agents.appendingPathComponent("local.pintpour.login.plist") }
-
-    static var startsAtLogin: Bool {
-        fromHomebrew ? FileManager.default.fileExists(atPath: agent.path) : SMAppService.mainApp.status == .enabled
-    }
-
-    /// macOS ties a login item to one version's folder, which Homebrew deletes
-    /// on upgrade, so there a small launch agent opens the lasting path.
+    static var startsAtLogin: Bool { SMAppService.mainApp.status == .enabled }
     static func setStartsAtLogin(_ on: Bool) throws {
-        if fromHomebrew {
-            try setAgent(on ? lasting(path) : nil)
-        } else {
-            try? setAgent(nil)
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-        }
-    }
-
-    static func setAgent(_ app: String?) throws {
-        guard let app else {
-            if FileManager.default.fileExists(atPath: agent.path) { try FileManager.default.removeItem(at: agent) }
-            return
-        }
-        let job: [String: Any] = ["Label": "local.pintpour.login", "ProgramArguments": ["/usr/bin/open", "-g", app], "RunAtLoad": true,
-                                  "AssociatedBundleIdentifiers": "local.pintpour"]
-        try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
-        try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: agent, options: .atomic)
+        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
     }
 }

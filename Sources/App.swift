@@ -128,16 +128,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifica
     /// Moves to the new version after PintPour itself was upgraded, unless
     /// something is going on or waiting to be read.
     private func restartIfReplaced() {
-        guard upgrade == nil, !checking, !menuIsOpen, failure == nil, terminalNote == nil, Installed.isReplaced() else { return }
+        guard upgrade == nil, !checking, !menuIsOpen, failure == nil, terminalNote == nil else { return }
+        let newer = Installed.newer()
+        guard newer != nil && Settings.isFirstTry(copying: newer) || Installed.isReplaced() else { return }
         Settings.updateBeforeRestart = lastUpdate
-        Installed.restart()
+        do { try Installed.swap(with: newer) } catch { return }
+        NSApp.terminate(nil)
     }
 
     // MARK: Updating
 
     func update(_ packages: [Package] = []) {
         guard upgrade == nil, !checking else { return }
-        let open = report?.running ?? []
+        let open = (report?.running ?? []).filter { $0 != "PintPour" } // it restarts itself
         if !open.isEmpty {
             let alert = NSAlert()
             alert.messageText = "\(ListFormatter.localizedString(byJoining: open)) \(open.count == 1 ? "is" : "are") open"
